@@ -1,4 +1,4 @@
-"""Harsh's serial-parser/walk_test.py, but through ROS: publishes /joint_commands.
+"""Harsh's serial-parser/walk_test.py, but through ROS: publishes /leg_xx/joint_commands.
 
 Same trot (FR+RL, FL+RR), same amplitudes in us, converted to radians so the
 firmware turns them back into exactly the same pulses.
@@ -10,9 +10,10 @@ TEST IN THE AIR FIRST (robot on a box, feet off the ground).
 import math
 
 import rclpy
+from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
-from std_msgs.msg import Float64MultiArray
 
+from mini_spot_ros.leg_commands import LegCommandPublisher
 from mini_spot_ros.robot_config import pulse_offset_to_rad
 
 THIGH_AMP = 80                 # us, thigh swings home +- this
@@ -43,7 +44,7 @@ class WalkTest(Node):
         self.ramp_time = self.declare_parameter("ramp_time", 1.0).value
         self.step_period = self.declare_parameter("step_period", 1.0).value
         rate_hz = self.declare_parameter("rate_hz", 50.0).value
-        self.pub = self.create_publisher(Float64MultiArray, "joint_commands", 10)
+        self.pub = LegCommandPublisher(self)
         self.start = self.get_clock().now()
         self.home_ticks = 0
         self.timer = self.create_timer(1.0 / rate_hz, self.tick)
@@ -61,7 +62,7 @@ class WalkTest(Node):
         else:
             offsets = offsets_at(t, self.walk_time, self.ramp_time, self.step_period)
         data = [pulse_offset_to_rad(i, offsets[i]) for i in range(12)]
-        self.pub.publish(Float64MultiArray(data=data))
+        self.pub.publish(data)
 
 
 def main():
@@ -69,7 +70,7 @@ def main():
     node = WalkTest()
     try:
         rclpy.spin(node)
-    except (KeyboardInterrupt, SystemExit):
+    except (KeyboardInterrupt, ExternalShutdownException, SystemExit):  # Ctrl+C
         pass
     finally:
         node.destroy_node()

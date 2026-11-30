@@ -4,7 +4,11 @@ Run firmware/microros/check_sync.py after Harsh changes any calibration value.
 """
 import math
 
-# order of the 12 values in /joint_commands, same as the firmware
+# one ROS 2 node per leg on the ESP32; topics /leg_xx/joint_commands and /leg_xx/joint_states
+LEGS = ["leg_fr", "leg_fl", "leg_rr", "leg_rl"]
+JOINTS_PER_LEG = 3  # hip, thigh, calf
+
+# order of the 12 joints used everywhere (leg by leg, same as the firmware)
 JOINT_NAMES = [
     "FR_hip_joint", "FR_thigh_joint", "FR_calf_joint",
     "FL_hip_joint", "FL_thigh_joint", "FL_calf_joint",
@@ -47,3 +51,8 @@ def pulse_offset_to_rad(i, offset_us):
 def rad_to_pulse(i, rad):
     """same formula as angleToPulse() in the firmware"""
     return HOME_US[i] + round(SIGN[i] * (rad - SIM_HOME[i]) * US_PER_RAD)
+
+
+def leg_joints(leg):
+    """indices (into the 12-joint lists) of the 3 joints of leg 0..3"""
+    return range(leg * JOINTS_PER_LEG, (leg + 1) * JOINTS_PER_LEG)
