@@ -14,10 +14,25 @@ agent on the Jetson relays their topics over USB serial at 921600 baud.
 `xx` = `fr`, `fl`, `rr`, `rl`. Servos switch on only while all 4 legs receive commands, and all
 switch off when any leg gets none for 300 ms (one output-enable pin on the PCA9685).
 
+## Moving one servo at a time (`joint_controller`)
+
+`joint_controller` runs on the Jetson and gives each of the 12 servos its own topic,
+`/joint/<name>` (`std_msgs/Float64`, rad), e.g. `/joint/FR_thigh_joint`. It keeps a target for
+all 12 joints and streams all 4 legs at 50 Hz, so changing one joint leaves the other 11 where
+they are. It sends nothing until the first `/joint/...` message, starts from the angles in
+`/leg_xx/joint_states`, moves at most `max_speed` (default 1.0 rad/s), and rejects values
+outside `MIN_US`..`MAX_US`. Ctrl+C stops it; the servos switch off ~300 ms later.
+
+```bash
+ros2 launch mini_spot_ros robot.launch.py agent:=fake test:=joints     # no robot needed
+ros2 topic pub --once /joint/FR_thigh_joint std_msgs/msg/Float64 "{data: 0.8}"
+ros2 topic echo /leg_fr/joint_states
+```
+
 | Path | Contents |
 |---|---|
 | `firmware/microros/main.cpp` | micro-ROS firmware, PlatformIO env `microros` |
 | `firmware/microros/mini_spot.meta` | micro-ROS library size settings (5 nodes) |
 | `firmware/microros/check_sync.py` | checks calibration values match `firmware/src/main.cpp` |
 | `jetson/setup_ros2.sh` | ROS 2 (Jazzy on Ubuntu 24.04) + micro-ROS agent setup for the Jetson Orin Nano |
-| `ros2_ws/src/mini_spot_ros` | test nodes (`home_pose`, `walk_test`, `bringup_check`, `fake_esp32`) and `robot.launch.py` |
+| `ros2_ws/src/mini_spot_ros` | test nodes (`home_pose`, `walk_test`, `joint_controller`, `bringup_check`, `fake_esp32`) and `robot.launch.py` |

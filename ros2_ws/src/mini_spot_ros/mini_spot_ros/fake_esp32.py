@@ -6,6 +6,8 @@ global watchdog as firmware/microros/main.cpp. IMU is fake: level and still.
 
     ros2 run mini_spot_ros fake_esp32
 """
+import signal
+
 import rclpy
 from rclpy.executors import ExternalShutdownException, SingleThreadedExecutor
 from rclpy.node import Node
@@ -118,6 +120,8 @@ def main():
     except (KeyboardInterrupt, ExternalShutdownException):  # Ctrl+C
         pass
     finally:
+        # ros2 launch forwards Ctrl+C, so a 2nd SIGINT can arrive during cleanup: ignore it
+        signal.signal(signal.SIGINT, signal.SIG_IGN)
         for n in nodes:
             n.destroy_node()
         rclpy.try_shutdown()

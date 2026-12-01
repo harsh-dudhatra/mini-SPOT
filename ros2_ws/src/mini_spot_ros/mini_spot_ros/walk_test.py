@@ -8,6 +8,7 @@ TEST IN THE AIR FIRST (robot on a box, feet off the ground).
     ros2 run mini_spot_ros walk_test --ros-args -p walk_time:=10.0
 """
 import math
+import signal
 
 import rclpy
 from rclpy.executors import ExternalShutdownException
@@ -73,6 +74,8 @@ def main():
     except (KeyboardInterrupt, ExternalShutdownException, SystemExit):  # Ctrl+C
         pass
     finally:
+        # ros2 launch forwards Ctrl+C, so a 2nd SIGINT can arrive during cleanup: ignore it
+        signal.signal(signal.SIGINT, signal.SIG_IGN)
         node.destroy_node()
         rclpy.try_shutdown()
 

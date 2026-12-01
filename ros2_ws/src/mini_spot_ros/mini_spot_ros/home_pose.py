@@ -6,6 +6,8 @@
 Keeps the servos on (the firmware watchdog turns them off ~300 ms after the
 last command). Ctrl+C stops it; the servos go limp shortly after.
 """
+import signal
+
 import rclpy
 from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
@@ -40,6 +42,8 @@ def main():
     except (KeyboardInterrupt, ExternalShutdownException, SystemExit):  # Ctrl+C
         pass
     finally:
+        # ros2 launch forwards Ctrl+C, so a 2nd SIGINT can arrive during cleanup: ignore it
+        signal.signal(signal.SIGINT, signal.SIG_IGN)
         node.destroy_node()
         rclpy.try_shutdown()
 

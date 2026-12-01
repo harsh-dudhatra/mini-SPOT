@@ -24,6 +24,7 @@ setup(
             "walk_test = mini_spot_ros.walk_test:main",
             "bringup_check = mini_spot_ros.bringup_check:main",
             "fake_esp32 = mini_spot_ros.fake_esp32:main",
+            "joint_controller = mini_spot_ros.joint_controller:main",
         ],
     },
 )
