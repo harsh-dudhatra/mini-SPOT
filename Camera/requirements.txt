@@ -1,0 +1,8 @@
+# Person detection (Mac for development, Jetson Orin Nano on the robot)
+ultralytics>=8.3        # YOLO11 + ByteTrack tracking
+lap                     # needed by the ByteTrack tracker
+opencv-python
+numpy
+pyrealsense2            # D435i color + depth (Linux/Jetson; macOS: build the SDK, see README)
+pytest                  # tests/
+# on the Jetson: install torch/torchvision from NVIDIA's JetPack wheels, not from PyPI
