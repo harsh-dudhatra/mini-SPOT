@@ -1,4 +1,4 @@
-# simple trot for ~10 s: diagonal legs (FR+RL, FL+RR) move together
+# simple trot for 20 s: diagonal legs (FR+RL, FL+RR) move together, ~1.6 steps per second
 # each leg: thigh swings back and forth around home (sine),
 #           calf lifts the foot only while the thigh swings forward
 # same serial protocol and 50 Hz loop as serialParser.py
@@ -18,13 +18,14 @@ CYCLE_TIME = 1.0 / RATE_HZ
 
 WALK_TIME = 20.0  # seconds of walking
 RAMP_TIME = 1.0    # grow the steps in at the start, shrink them at the end
-STEP_PERIOD = 1.0  # seconds for one full step of one leg
+STEP_PERIOD = 0.625  # seconds for one full step of one leg (0.5 = fast trot, 1.0 = slow)
 
-# small on purpose, all inside MIN_US/MAX_US in main.cpp (RR is only home +-100)
-THIGH_AMP = 80  # us, thigh swings home +- this
+# all inside MIN_US/MAX_US in main.cpp
+# and slow enough for MAX_STEP = 50 us per command (50 Hz -> 2500 us/s):
+# fastest change is 2*pi*AMP/STEP_PERIOD, so AMP must stay below ~200
+THIGH_AMP = 150  # us, thigh swings home +- this (~13.5 deg)
 # us, calf bends this much to lift the foot, per leg: FR, FL, RR, RL
-# RR only 100: its limits are still home +-100 until the leg is repaired
-CALF_AMP = [150, 150, 100, 150]
+CALF_AMP = [180, 180, 180, 180]
 
 HOME_US = [1525, 1150, 1500,   # FR
            1650, 1700, 1500,   # FL
@@ -57,11 +58,23 @@ def pose_at(t):
 
 
 def send(ser, pulses):
-    ser.reset_input_buffer()
+    # no reset_input_buffer() here, that would throw away the IMU lines
     ser.write((",".join(str(us) for us in pulses) + "\n").encode())
-    reply = ser.readline().decode(errors="replace").strip()
-    if reply.startswith("Err"):
-        print("ESP32 rejected it:", reply)
+    print("sent:", " ".join(str(us) for us in pulses))
+
+    # IMU lines can come before the reply, keep reading until OK or Err
+    while True:
+        reply = ser.readline().decode(errors="replace").strip()
+        if reply == "":  # timeout
+            print("no reply from ESP32")
+            return
+        if reply.startswith("I,"):
+            print("imu: ", reply[2:])  # gx,gy,gz (m/s^2), wx,wy,wz (deg/s)
+        elif reply.startswith("Err"):
+            print("ESP32 rejected it:", reply)
+            return
+        elif reply.startswith("OK"):
+            return
 
 
 try:
