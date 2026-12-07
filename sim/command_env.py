@@ -75,11 +75,12 @@ class CommandGaitEnv(gym.Env):
         control_freq=50.0,            # Hz, policy + Bezier update rate
         max_episode_s=10.0,
         terrain=True,                 # False: flat floor scene (faster, no bumps)
+        xml_path=None,                # load this scene instead (e.g. the person-following room)
         reward_weights=None,
         seed=None,
     ):
         super().__init__()
-        self.model = mujoco.MjModel.from_xml_path(TERRAIN_XML if terrain else FLAT_XML)
+        self.model = mujoco.MjModel.from_xml_path(xml_path or (TERRAIN_XML if terrain else FLAT_XML))
         self.data = mujoco.MjData(self.model)
         self.render_mode = render_mode
         self.viewer = None
