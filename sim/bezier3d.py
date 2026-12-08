@@ -30,13 +30,13 @@ import numpy as np
 
 LEG_NAMES = ["FR", "FL", "RR", "RL"]
 TROT_LAGS = {"FR": 0.0, "FL": 0.5, "RR": 0.5, "RL": 0.0}     # diagonal pairs (paper Eq. 16)
-STAND_ANGLES = (0.0, 0.687, -1.0)                           # (hip, thigh, knee) standing pose
+STAND_ANGLES = (0.0, 0.707, -1.4)                           # (hip, thigh, knee) standing pose
 
 PSI_DEFAULT = 0.04       # m, swing clearance height
 DELTA_DEFAULT = 0.005    # m, stance penetration depth
 
 
-# ---------------------------------------------------------------------------
+# -------c--------------------------------------------------------------------
 # Eq. (14) + Table V: Bezier curve for the SWING phase
 # ---------------------------------------------------------------------------
 def _bernstein(n: int, k: int, s: float) -> float:

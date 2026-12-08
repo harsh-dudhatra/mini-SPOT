@@ -55,3 +55,6 @@ sim/tempCodeRunnerFile.py
 archive/
 sim/models_old_archive_no_push/
 tests/
+
+# Local GPU training checkpoints
+sim/model_gpu/
