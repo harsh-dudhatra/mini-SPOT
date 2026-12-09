@@ -120,6 +120,7 @@ class CommandGaitEnv(gym.Env):
         self.observation_space = spaces.Box(-np.inf, np.inf, (3 + 3 + 2 + 3 + self.act_dim,), np.float32)
         self.rng = np.random.default_rng(seed)
         self.latency = 0
+        self.obs_delay = (0.0, 0.0)
 
     # ------------------------------------------------------------ commands
     def set_command(self, cmd, name="custom"):
@@ -152,12 +153,17 @@ class CommandGaitEnv(gym.Env):
                      + self.model.hfield_data[r * self.hf_ncol + c] * h)
 
     # ------------------------------------------------------------ sensing
-    def _obs(self):
+    def _imu(self):
+        """(gravity direction, gyro) in the body frame, as the IMU reads them right now."""
         R = self.data.xmat[self.trunk].reshape(3, 3)
         g = self.model.opt.gravity
         grav = R.T @ (g / np.linalg.norm(g))       # what the IMU feels as "down"
         gyro = self.data.qvel[self.root_dof + 3:self.root_dof + 6].copy()
-        obs = np.concatenate([grav, gyro,
+        return np.concatenate([grav, gyro])
+
+    def _obs(self, imu=None):
+        """imu: an older _imu() reading (sensor delay); None = read it now."""
+        obs = np.concatenate([self._imu() if imu is None else imu,
                               [np.sin(2 * np.pi * self.phase), np.cos(2 * np.pi * self.phase)],
                               self.cmd / CMD_SCALE, self.prev_action])
         return obs.astype(np.float32)
@@ -199,7 +205,8 @@ class CommandGaitEnv(gym.Env):
 
     # ------------------------------------------------------------ gym API
     def reset(self, *, seed=None, options=None):
-        """options: phase (gait start phase, default 0), latency (0/1 control steps, default 0)."""
+        """options: phase (gait start phase, default 0), latency (0/1 control steps, default 0),
+        obs_delay ((lo, hi) s of IMU delay, drawn every step, default (0, 0))."""
         super().reset(seed=seed)
         if seed is not None:
             self.rng = np.random.default_rng(seed)
@@ -209,6 +216,7 @@ class CommandGaitEnv(gym.Env):
         self.cmd = np.zeros(3)
         self.phase = float(options.get("phase", 0.0))
         self.latency = int(options.get("latency", 0))
+        self.obs_delay = tuple(options.get("obs_delay", (0.0, 0.0)))
         self.prev_action = np.zeros(self.act_dim)
         self.pending_action = np.zeros(self.act_dim)
         self.step_count = 0
@@ -233,8 +241,16 @@ class CommandGaitEnv(gym.Env):
         delta = DELTA_DEFAULT + DELTA_SCALE * applied[1]
         residual = applied[2:].reshape(4, 3) * RESIDUAL_LIMIT
         feet = self.gen.foot_targets(self.phase, self.cmd, psi, delta, residual)
-        self.data.ctrl[:] = self.driver.joint_targets(feet)
-        for _ in range(self.n_sim):
+        target = self.driver.joint_targets(feet)
+        max_step = 6.0 * self.model.opt.timestep          # rad per physics step
+        # IMU delay: read the IMU this many physics steps before the end of the control step
+        delay = round(self.rng.uniform(*self.obs_delay) / self.model.opt.timestep)
+        read_at = self.n_sim - min(max(delay, 0), self.n_sim)
+        imu = None
+        for i in range(self.n_sim):
+            if i == read_at:
+                imu = self._imu()
+            self.data.ctrl[:] += np.clip(target - self.data.ctrl, -max_step, max_step)
             mujoco.mj_step(self.model, self.data)
 
         s = self._body_state()
@@ -248,7 +264,7 @@ class CommandGaitEnv(gym.Env):
                 "vel": np.array([s["v"][0], s["v"][1], s["w"][2]])}
         if self.render_mode == "human":
             self.render()
-        return np.nan_to_num(self._obs()), reward, terminated, truncated, info
+        return np.nan_to_num(self._obs(imu)), reward, terminated, truncated, info
 
     def render(self):
         if self.render_mode != "human":

@@ -7,6 +7,7 @@ Re-drawn every episode (on reset):
                 slopes uphill/downhill +-15 deg, sideways +-8 deg (gravity is tilted: same physics)
     dynamics    friction, trunk mass / inertia, motor strength (kp)       (randomize=True)
                 0-1 control step action latency, random start phase      (randomize=True)
+                10-20 ms IMU delay, redrawn every control step           (randomize=True)
 During the episode:
     pushes      horizontal pushes on the trunk (push_force=(0, 0) = off)
     sensors     gaussian noise on the IMU part of the observation       (randomize=True)
@@ -23,7 +24,7 @@ GRAV_NOISE, GYRO_NOISE = 0.02, 0.05      # std of the IMU noise (gravity directi
 
 # constructor keywords that belong to this wrapper (make_env sends the rest to CommandGaitEnv)
 DR_KEYS = ("bump_height", "slope_deg", "side_slope_deg", "push_force", "push_duration",
-           "push_interval", "randomize")
+           "push_interval", "obs_delay", "randomize")
 
 
 def _smooth_noise(rng, n, cells):
@@ -44,6 +45,7 @@ class DDRandomisationWrapper(gym.Wrapper):
         push_force=(5, 20),           # N, horizontal push; (0, 0) = off, e.g. (30, 100) for hard pushes
         push_duration=0.15,           # s
         push_interval=(1.5, 3.0),     # s between pushes
+        obs_delay=(0.010, 0.020),     # s, IMU delay, drawn every control step (randomize=True)
         randomize=True,               # friction / mass / motor strength / noise / latency / phase
         seed=None,
     ):
@@ -56,6 +58,7 @@ class DDRandomisationWrapper(gym.Wrapper):
         self.push_force = push_force
         self.push_duration = push_duration
         self.push_interval = push_interval
+        self.obs_delay = obs_delay
         self.randomize = randomize
         self.rng = np.random.default_rng(seed)
 
@@ -160,6 +163,7 @@ class DDRandomisationWrapper(gym.Wrapper):
         if self.randomize:
             options.setdefault("phase", float(self.rng.uniform(0, 1)))
             options.setdefault("latency", int(self.rng.integers(0, 2)))
+            options.setdefault("obs_delay", self.obs_delay)
 
         obs, info = self.env.reset(seed=seed, options=options)    # stands + settles on the new world
 
