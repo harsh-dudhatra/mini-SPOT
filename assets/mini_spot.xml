@@ -58,8 +58,8 @@ Mujoco Mini Spot implementation
   <default>
     <default class="mini-spot">
       <geom friction="0.6" margin="0.001"/>
-      <joint axis="0 1 0" damping="2" armature="0.01" frictionloss="0.2"/>
-      <position kp="100" forcerange="-33.5 33.5"/>
+      <joint axis="0 1 0" armature="0.03" damping="0.82" frictionloss="0.05" actuatorfrcrange="-33.44 33.44"/>
+      <position kp="40" forcerange="-20 20"/>
       <default class="abduction">
         <!-- HAA enabled: range "0 0" would mean "no limits" in MuJoCo, not "locked" -->
         <joint axis="1 0 0" damping="1" range="-0.58 0.58"/>
@@ -68,8 +68,8 @@ Mujoco Mini Spot implementation
       <default class="hip">
         <!-- <joint range="-1.0472 4.18879"/>
         <position ctrlrange="-1.0472 4.18879"/> -->
-        <joint range="-1.24 2.66"/>
-        <position ctrlrange="-1.24 2.66"/>
+        <joint range="-0.043 1.48"/>
+        <position ctrlrange="-0.043 1.48"/>
       </default>
       <default class="knee">
         <joint range="-1.8498 -0.7502"/>
@@ -134,12 +134,12 @@ Mujoco Mini Spot implementation
       <!-- <inertial mass="4.713" pos="0 0.0041 -0.0005"
         fullinertia="0.0158533 0.0377999 0.0456542 -3.66e-05 -6.11e-05 -2.75e-05"/> -->
       <geom class="visual" mesh="trunk" pos = "0 0.005 0" quat="1 0 0 0" material="orange"/>
-      <geom class="collision" size="0.09 0.07 0.025" type="box" mass = "3"/>
+      <geom class="collision" size="0.09 0.07 0.025" type="box" mass = "0.4"/>
 
       <!-- Point mass payload -->
-      <!-- <body name="trunk_payload" pos="0 0 0">
-        <inertial mass="0.4" pos="0 0 0" diaginertia="1e-5 1e-5 1e-5"/>
-      </body> -->
+      <body name="trunk_payload" pos="0 0 0">
+        <inertial mass="0.7" pos="0 0 0" diaginertia="1e-5 1e-5 1e-5"/>
+      </body>
       <!--servo motor inertia 1 x 4 -->
       <body name="FR_hip_servo_mass" pos="0.055 -0.060 0">
         <inertial mass="0.075" pos="0 0 0"/>

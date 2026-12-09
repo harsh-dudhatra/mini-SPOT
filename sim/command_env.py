@@ -70,10 +70,10 @@ class CommandGaitEnv(gym.Env):
         cmd_ranges=None,              # {"vx": (lo, hi), "vy": ..., "wz": ...}; default CMD_RANGES
         stand_prob=0.1,               # chance that a sampled command is a pure stand (0, 0, 0)
         command=None,                 # fix one (vx, vy, wz) command instead of sampling
-        command_switch=(3.0, 6.0),    # s between command changes within an episode
+        command_switch=None,          # (lo, hi) s between command changes; None = one command per episode
         t_swing=0.2,                  # s, paper value
         control_freq=50.0,            # Hz, policy + Bezier update rate
-        max_episode_s=10.0,
+        max_episode_s=15.0,
         terrain=True,                 # False: flat floor scene (faster, no bumps)
         reward_weights=None,
         seed=None,
@@ -134,7 +134,10 @@ class CommandGaitEnv(gym.Env):
             self.set_command(np.zeros(3), "stand")
         else:
             self.set_command([self.rng.uniform(*r) for r in self.cmd_ranges], "sampled")
-        self.next_switch = self.data.time + self.rng.uniform(*self.command_switch)
+        if self.command_switch is None:              # one command per episode: never switch
+            self.next_switch = np.inf
+        else:
+            self.next_switch = self.data.time + self.rng.uniform(*self.command_switch)
 
     # ------------------------------------------------------------ terrain
     def _ground_height(self, x, y):

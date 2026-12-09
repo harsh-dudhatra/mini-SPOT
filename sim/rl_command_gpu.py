@@ -28,6 +28,7 @@ from pathlib import Path
 
 from sim.DDRandomisationWrapper import make_env
 from sim.rl_command import norm_path_for
+from sim.curriculum_learner import CurriculumLearner
 
 MODEL_PATH = Path("models") / "command_gpu_ppo"
 CPU_CORES = 16
@@ -55,8 +56,8 @@ def train(total_steps, n_envs, net_arch, model_path, n_steps, n_epochs):
     model_path.parent.mkdir(parents=True, exist_ok=True)
     prefix = model_path.name.removesuffix("_ppo") + "_ckpt"
     # "spawn" works on both Windows and Linux and keeps CUDA out of the sim workers
-    venv = make_vec_env(make_env, n_envs=n_envs,
-                        vec_env_cls=SubprocVecEnv, vec_env_kwargs=dict(start_method="spawn"))
+    venv = make_vec_env(lambda: CurriculumLearner(make_env()), n_envs=n_envs,
+                    vec_env_cls=SubprocVecEnv, vec_env_kwargs=dict(start_method="spawn"))
     venv = VecNormalize(venv, norm_obs=True, norm_reward=True, gamma=0.99)
 
     rollout = n_steps * n_envs                       # samples per update

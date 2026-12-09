@@ -15,7 +15,7 @@ MAX_RANGES = dict(
     bump_height=(0.0, 0.06),      # m
     slope_deg=(-15.0, 15.0),      # deg
     side_slope_deg=(-8.0, 8.0),   # deg
-    push_force=(30.0, 100.0),     # N
+    push_force=(0,0),     # N
 )
 
 
