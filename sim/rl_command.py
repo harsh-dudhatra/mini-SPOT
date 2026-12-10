@@ -44,7 +44,7 @@ SCENARIOS = {                     # fixed test conditions (robot dynamics still 
 # named (vx, vy, wz) presets for eval / drive (the middle of the old per-command ranges)
 TYPICAL = {
     "forward":      (0.125, 0.0, 0.0),
-    "backward":     (-0.115, 0.0, 0.0),
+    "backward":     (-0.125, 0.0, 0.0),
     "strafe_left":  (0.0, 0.08, 0.0),
     "strafe_right": (0.0, -0.08, 0.0),
     "turn_left":    (0.0, 0.0, 0.4),

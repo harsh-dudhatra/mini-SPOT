@@ -41,7 +41,7 @@ from sim.rl_deploy import GaitPolicy, read_keyboard
 #  settings
 # ================================================================
 STAND_S = 2.0                # hold the stand pose this long before the gait starts
-MAX_JOINT_SPEED = 4.0    # rad/s, per-joint rate limit on the commanded angles
+MAX_JOINT_SPEED = 6.0   # rad/s, per-joint rate limit on the commanded angles
 SHUTDOWN_HOLD_S = 0.5        # hold the stand pose this long when stopping
 
 BOOT_WAIT_S = 2.0            # opening the port resets the ESP32

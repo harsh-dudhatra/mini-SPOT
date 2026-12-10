@@ -58,8 +58,8 @@ HOME_US = [1525, 1150, 1500,   # FR
 # limits centred on HOME_US, same range for every leg of a joint type: the largest
 # HOME_US +- half that stays inside the measured limits above on all 4 legs
 #   shoulder +-350 (700)   thigh +-460 (920)   calf +-350 (700)
-MIN_US = [1175,  690, 1150,   # FR: shoulder, thigh, calf
-          1300, 1240, 1150,   # FL
+MIN_US = [1175,  690, 1050,   # FR: shoulder, thigh, calf
+          1300, 1240, 1050,   # FL
           1250,  765, 1150,   # RR
           1150, 1240, 1150]   # RL
 MAX_US = [1875, 1610, 1850,
@@ -69,10 +69,10 @@ MAX_US = [1875, 1610, 1850,
 
 
 
-SIGN = [+1, -1, -1,   # FR
-        +1, +1, +1,   # FL
-        +1, -1, -1,   # RR
-        +1, +1, +1]   # RL
+SIGN = [1, -1, -1,   # FR
+        1, +1, +1,   # FL
+        -1, -1, -1,   # RR
+        -1, +1, +1]   # RL
 
 # 180 deg servo, 500..2500 us -> 2000 us per pi rad.
 US_PER_RAD = 2000 / math.pi
@@ -92,6 +92,12 @@ def rad_to_pulse(angles):
         us = max(MIN_US[i], min(MAX_US[i], round(us)))
         pulses.append(us)
     return pulses
+
+def pulse_to_sim(pulses):
+    """12 pulses in us -> 12 sim angles in rad: the inverse of rad_to_pulse(sim_to_angles(...))"""
+    if len(pulses) != 12:
+        raise ValueError(f"need 12 pulses, got {len(pulses)}")
+    return [SIM_HOME[i] + (pulses[i] - HOME_US[i]) / (SIGN[i] * US_PER_RAD) for i in range(12)]
 
 
 def read_line(ser):

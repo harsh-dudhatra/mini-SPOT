@@ -30,9 +30,10 @@ import numpy as np
 
 LEG_NAMES = ["FR", "FL", "RR", "RL"]
 TROT_LAGS = {"FR": 0.0, "FL": 0.5, "RR": 0.5, "RL": 0.0}     # diagonal pairs (paper Eq. 16)
+WALK_LAGS = {"FR": 0.0, "FL": 0.25, "RR": 0.5, "RL": 0.75}   # paper Eq. 17
 STAND_ANGLES = (0.0, 0.707, -1.4)                           # (hip, thigh, knee) standing pose
 
-PSI_DEFAULT = 0.04       # m, swing clearance height
+PSI_DEFAULT = 0.1       # m, swing clearance height
 DELTA_DEFAULT = 0.005    # m, stance penetration depth
 
 

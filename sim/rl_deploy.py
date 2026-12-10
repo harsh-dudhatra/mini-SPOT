@@ -80,6 +80,7 @@ GYRO_IN_DEG = True                 # BNO055 default gyro unit is deg/s; the poli
 # ================================================================
 CONTROL_HZ = 50.0                  # must match training (control_freq)
 STAND_S = 2.0                      # hold the stand pose this long before the gait starts
+STILL_EPS = 0.02                   # |vx|, |vy|, |wz| all below this -> stand still, no stepping in place
 MAX_JOINT_SPEED = 8.0              # rad/s, per-joint rate limit on the commanded angles
 TILT_STOP = -0.5                   # gravity z above this (body tilted > 60 deg) -> relax and quit
 IMU_TIMEOUT_S = 0.2                # no IMU data for this long -> stand and quit
@@ -108,7 +109,13 @@ class GaitPolicy:
 
     def step(self, grav, gyro):
         """IMU (body frame) -> 12 joint angles [rad], indexed like the MuJoCo actuators."""
-        obs = np.concatenate([grav, gyro,
+        if not np.any(np.abs(self.cmd) > STILL_EPS):
+            # zero command: hold the stand pose instead of stepping in place (psi still lifts
+            # the feet at zero stride length); restart the gait cleanly from phase 0 later
+            self.phase = 0.0
+            self.prev_action = np.zeros(14)
+            return self.stand()
+        obs =np.concatenate([grav, gyro,
                               [np.sin(2 * np.pi * self.phase), np.cos(2 * np.pi * self.phase)],
                               self.cmd / CMD_SCALE, self.prev_action]).astype(np.float32)
         action = np.clip(np.asarray(self.act(obs), dtype=np.float64), -1.0, 1.0)

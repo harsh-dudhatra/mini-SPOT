@@ -5,6 +5,11 @@ there slowly (--ramp us per 20 ms cycle) instead of jumping. The current pose is
 
     python -m sim.limit_tester --port /host-dev/ttyUSB0
     python -m sim.limit_tester --dry-run              # no ESP32: only prints what it would send
+    python -m sim.limit_tester --dtwin                # also show the pose in the MuJoCo digital twin
+    python -m sim.limit_tester --dry-run --dtwin      # try pulses on the twin only, no robot
+
+--dtwin: sim/digitaltwin.py shows the pulses being sent (converted back to MuJoCo angles with
+SerialParser.pulse_to_sim) and the IMU lines the ESP32 sends back. Closing its window = q.
 
 Type + Enter:
     frth 1400        one joint: leg (fr fl rr rl) + joint (sh th ca), or its index 0-11
@@ -106,6 +111,7 @@ class Link:
     def __init__(self, port, baud, dry_run):
         self.dry_run = dry_run
         self.ser = None
+        self.imu = None                                # newest IMU reading, for the digital twin
         if dry_run:
             return
         try:
@@ -129,10 +135,14 @@ class Link:
         if self.dry_run:
             return
         self.ser.write((",".join(str(us) for us in pulses) + "\n").encode())
-        while self.ser.in_waiting:                     # print rejections, ignore OK / IMU lines
+        while self.ser.in_waiting:                     # print rejections, keep IMU, ignore OK
             reply = sp.read_line(self.ser)
             if reply.startswith("Err"):
                 print("  ESP32:", reply)
+                continue
+            imu = sp.parse_imu(reply)
+            if imu is not None:
+                self.imu = imu
 
     def close(self):
         if self.ser is not None:
@@ -149,8 +159,13 @@ def main():
     ap.add_argument("--ramp", type=float, default=10.0,
                     help="max pulse change per 20 ms cycle in us (default 10 = 500 us/s)")
     ap.add_argument("--dry-run", action="store_true", help="no ESP32: only print what would be sent")
+    ap.add_argument("--dtwin", action="store_true", help="show the pose + IMU in the MuJoCo digital twin")
     args = ap.parse_args()
 
+    twin = None
+    if args.dtwin:
+        from sim.digitaltwin import DigitalTwin        # needs MuJoCo + a display, so only when asked
+        twin = DigitalTwin()
     link = Link(args.port, args.baud, args.dry_run)
     current = [float(us) for us in sp.HOME_US]        # the pose the ESP32 boots into
     target = list(sp.HOME_US)
@@ -160,10 +175,15 @@ def main():
     print("starting at HOME_US")
 
     def step():
-        """Move `current` one ramp step towards `target` and send it."""
+        """Move `current` one ramp step towards `target`, send it and mirror it in the twin.
+        Returns False once the twin window is closed."""
         for i in range(12):
             current[i] += max(-args.ramp, min(args.ramp, target[i] - current[i]))
         link.send(current)
+        if twin is None:
+            return True
+        twin.update(sp.pulse_to_sim([clamp(i, us) for i, us in enumerate(current)]), link.imu, dt)
+        return twin.sync()
 
     def reached():
         return all(abs(target[i] - current[i]) < 0.5 for i in range(12))
@@ -192,7 +212,9 @@ def main():
                 if isinstance(result, list) or result == "h":
                     moving = True
 
-            step()
+            if not step():
+                print(">> digital twin window closed")
+                break
             if moving and reached():
                 moving = False
                 show([round(c) for c in current], "reached" + (" (dry run, nothing sent)" if args.dry_run else ""))
@@ -211,6 +233,8 @@ def main():
                 time.sleep(dt)
         finally:
             link.close()
+            if twin is not None:
+                twin.close()
 
 
 if __name__ == "__main__":
