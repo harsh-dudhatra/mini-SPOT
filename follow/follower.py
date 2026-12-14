@@ -9,7 +9,9 @@
                                                     turn towards the side they left
 
 Every camera frame, update() returns a walking command (vx, vy, wz) within the limits the
-walking policy was trained for. vy is always 0 (forward + turn, like a car).
+walking policy was trained for. The robot is holonomic: it turns towards the path (wz) and walks
+along it with a forward AND a sideways part (vx, vy), so it can side-step obstacles and drift
+sideways with the person without first turning on the spot. strafe=False -> vy = 0 (car-like).
 """
 import math
 from dataclasses import dataclass, field
@@ -26,13 +28,16 @@ IDLE, FOLLOWING, SEARCHING = "idle", "following", "searching"
 class FollowConfig:
     follow_dist: float = 1.2        # m, keep this far from the person (measured along the path)
     vx_max: float = 0.20            # m/s, policy training limit (forward)
+    vy_max: float = 0.12            # m/s, policy training limit (sideways)
     wz_max: float = 0.6             # rad/s, policy training limit (turning)
+    strafe: bool = True             # use vy (sideways walking); False = forward + turn only
     k_v: float = 0.6                # forward speed per metre of distance error
     k_w: float = 1.5                # turn rate per radian of heading error
     lookahead: float = 0.35         # m, aim at the path point this far ahead (short: no corner cutting)
     turn_in_place: float = 0.7      # rad, heading error above which the robot turns on the spot
     estop_dist: float = 0.35        # m, obstacle closer than this in front of the robot's nose -> vx = 0
     estop_half_width: float = 0.17  # m, half width of the corridor checked for the emergency stop
+    side_clear: float = 0.30        # m, obstacle closer than this beside the robot -> no vy towards it
     lost_search_s: float = 1.0      # s without seeing the person -> SEARCHING
     lost_idle_s: float = 8.0        # s without seeing the person -> IDLE
     predict_s: float = 2.0          # s, how far ahead the last seen motion is extrapolated
@@ -164,18 +169,20 @@ class PersonFollower:
 
         if self.state == FOLLOWING:
             if path is None or length <= cfg.follow_dist:
-                vx, wz = 0.0, self._turn(heading_error(goal), deadband=0.12)   # wait, face the person
+                vx, vy, wz = 0.0, 0.0, self._turn(heading_error(goal), deadband=0.12)   # wait, face the person
             else:
-                vx, wz = self._pursue(path, x, y, heading_error, length - cfg.follow_dist)
+                vx, vy, wz = self._pursue(path, x, y, heading_error, length - cfg.follow_dist)
         else:                                                                   # SEARCHING
             if path is not None and straight > 0.5:
-                vx, wz = self._pursue(path, x, y, heading_error, straight)
+                vx, vy, wz = self._pursue(path, x, y, heading_error, straight)
             else:
-                vx, wz = 0.0, self.last_side * cfg.search_wz
+                vx, vy, wz = 0.0, 0.0, self.last_side * cfg.search_wz
 
         if vx > 0 and self._blocked_ahead(scan):
             vx, dbg.estop = 0.0, True
-        return float(vx), 0.0, float(wz)
+        if vy != 0 and self._blocked_side(scan, np.sign(vy)):
+            vy, dbg.estop = 0.0, True
+        return float(vx), float(vy), float(wz)
 
     # ------------------------------------------------------------ helpers
     def _turn(self, err, deadband=0.0):
@@ -191,10 +198,20 @@ class PersonFollower:
         target = path[ahead[0]] if len(ahead) else path[-1]
         err = heading_error(target)
         wz = self._turn(err)
-        if abs(err) > cfg.turn_in_place:
-            return 0.0, wz
-        vx = float(np.clip(cfg.k_v * dist_error, 0.0, cfg.vx_max)) * math.cos(err)
-        return vx, wz
+        speed = float(np.clip(cfg.k_v * dist_error, 0.0, cfg.vx_max))
+        if not cfg.strafe:
+            return (0.0 if abs(err) > cfg.turn_in_place else speed * math.cos(err)), 0.0, wz
+        # walk straight at the path point: forward part + sideways part (in the body frame)
+        vx = max(speed * math.cos(err), 0.0) if abs(err) <= cfg.turn_in_place else 0.0
+        vy = float(np.clip(speed * math.sin(err), -cfg.vy_max, cfg.vy_max))
+        return vx, vy, wz
+
+    def _blocked_side(self, scan, side):
+        p = scan.points
+        if not len(p):
+            return False
+        return bool(np.any((p[:, 0] > -0.25) & (p[:, 0] < 0.35) & (side * p[:, 1] > 0)
+                           & (np.abs(p[:, 1]) < self.cfg.side_clear + 0.10)))
 
     def _blocked_ahead(self, scan):
         p = scan.points

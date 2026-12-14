@@ -285,12 +285,18 @@ def parse_args(description):
     parser.add_argument("--dry-run", action="store_true", help="no hardware: fake IMU, print servo frames")
     parser.add_argument("--gamepad", nargs="?", const="/dev/input/js0", default=None, metavar="DEVICE",
                         help="drive with an Xbox controller (default device /dev/input/js0)")
+    parser.add_argument("--follow", nargs="?", const=5005, type=int, default=None, metavar="PORT",
+                        help="take (vx, vy, wz) from the person follower (follow_live.py --send) over UDP")
     parser.add_argument("--gamepad-mix", action="store_true",
                         help="gamepad: allow combined moves (not seen in training)")
     return parser
 
 
 def make_gamepad(args):
+    if getattr(args, "follow", None):
+        from follow.link import CommandReceiver
+        print(f">> commands from the person follower (UDP port {args.follow}); no message for 0.5 s -> stop")
+        return CommandReceiver(args.follow)
     return open_gamepad(args.gamepad, args.gamepad_mix) if args.gamepad else None
 
 

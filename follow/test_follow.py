@@ -166,7 +166,7 @@ def test_turns_towards_the_person():
 
 def test_stays_within_training_limits():
     _, (vx, vy, wz) = _follow((5.0, 0.0))
-    assert 0 <= vx <= 0.2 and vy == 0 and abs(wz) <= 0.6
+    assert 0 <= vx <= 0.2 and abs(vy) <= 0.12 and abs(wz) <= 0.6
 
 
 def test_emergency_stop_when_something_is_right_in_front():
@@ -194,3 +194,14 @@ def test_goes_around_a_box_between_robot_and_person():
     assert path is not None
     near_box = path[(path[:, 0] > 1.2) & (path[:, 0] < 2.0)]
     assert len(near_box) and np.all(np.abs(near_box[:, 1]) > 0.3 + 0.25)   # box half width + clearance
+
+
+def test_strafes_towards_person_on_the_side():
+    _, (vx, vy, wz) = _follow((2.5, 1.2))                   # person ahead and to the left
+    assert vy > 0.02 and wz > 0 and vx >= 0
+
+
+def test_no_strafe_when_disabled():
+    from follow import FollowConfig
+    _, (_, vy, _) = _follow((2.5, 1.2), f=PersonFollower(FollowConfig(strafe=False)))
+    assert vy == 0.0

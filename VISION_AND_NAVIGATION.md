@@ -77,10 +77,24 @@ python demo_video.py --video 0             # webcam: skeleton + gestures
 sudo python demo_realsense.py              # D435i: color + measured depth (Jetson; macOS needs a self-built SDK)
 ```
 
+**On the Jetson with the real D435i** (camera → YOLO + gestures → map → A* → walking command):
+
+```bash
+python follow_live.py --cam-height 0.75 --tilt 0                 # camera only, prints / shows the command
+python -m sim.rl_deploy --dry-run --follow --model sim/models/command_ppo   # terminal 1: walking controller
+python follow_live.py --cam-height 0.75 --tilt 0 --send          # terminal 2: sends (vx, vy, wz) to it
+```
+
+The follower talks to the controller over UDP on localhost (`follow/link.py`); if the camera program
+stops, the controller drops to (0, 0, 0) after 0.5 s. The follower walks holonomically (forward,
+sideways and turning, within the trained ranges); `--no-strafe` gives forward + turn only. Drop
+`--dry-run` (and pass `--port`) only after the `TODO(hardware)` servo / IMU settings in
+`sim/rl_deploy.py` are filled in and checked with the robot on a stand.
+
 **Tests:**
 
 ```bash
-python -m pytest follow -q                 # navigation (18 tests)
+python -m pytest follow -q                 # navigation (20 tests)
 python -m pytest Camera/tests -q           # gestures (8 tests)
 ```
 

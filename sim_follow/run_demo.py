@@ -353,7 +353,7 @@ def record_frame(hd, hd_cam, d, base, follower, t, cmd, side, scenario):
     put(view, f"state: {dbg.state.upper()}", 104, STATE_COLOR[dbg.state], scale=0.8)
     if dbg.distance is not None and dbg.state != IDLE:
         put(view, f"distance to person: {dbg.distance:.2f} m", 138, scale=0.8)
-    put(view, f"command: vx {cmd[0]:+.2f} m/s   wz {cmd[2]:+.2f} rad/s", 172, scale=0.8)
+    put(view, f"command: vx {cmd[0]:+.2f} m/s   vy {cmd[1]:+.2f} m/s   wz {cmd[2]:+.2f} rad/s", 172, scale=0.8)
     if dbg.estop:
         put(view, "EMERGENCY STOP", 206, (60, 60, 255), scale=0.8)
     put(view, "green: planned path   purple: person (as the robot sees it)   red: mapped obstacles",
@@ -410,7 +410,7 @@ def compose(color, depth, mask, follower, t, pose, cmd, chase, chase_cam, d, bas
     put(view, f"state: {dbg.state.upper()}", 40, STATE_COLOR[dbg.state])
     if dbg.distance is not None and dbg.state != IDLE:
         put(view, f"distance to person: {dbg.distance:.2f} m", 62)
-    put(view, f"command: vx {cmd[0]:+.2f} m/s  wz {cmd[2]:+.2f} rad/s", 84)
+    put(view, f"command: vx {cmd[0]:+.2f}  vy {cmd[1]:+.2f}  wz {cmd[2]:+.2f}", 84)
     if dbg.estop:
         put(view, "EMERGENCY STOP", 106, (60, 60, 255))
     if stats["contact_steps"]:
