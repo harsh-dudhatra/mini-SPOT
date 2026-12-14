@@ -29,8 +29,10 @@ import math
 import numpy as np
 
 LEG_NAMES = ["FR", "FL", "RR", "RL"]
-TROT_LAGS = {"FR": 0.0, "FL": 0.5, "RR": 0.5, "RL": 0.0}     # diagonal pairs (paper Eq. 16)
-WALK_LAGS = {"FR": 0.0, "FL": 0.25, "RR": 0.5, "RL": 0.75}   # paper Eq. 17
+TROT_LAGS = {"FR": 0.0, "FL": 0.5, "RR": 0.5, "RL": 0.0}    
+WALK_LAGS = {"FR": 0.0, "FL": 0.25, "RR": 0.5, "RL": 0.75}  
+STRIDE_LAGS = {"FR": 0.0, "FL": 0.0, "RR": 0.5, "RL": 0.5}
+GAITS = {"trot": TROT_LAGS, "walk": WALK_LAGS, "stride": STRIDE_LAGS}   # name -> per-leg phase lags
 STAND_ANGLES = (0.0, 0.707, -1.4)                           # (hip, thigh, knee) standing pose
 
 PSI_DEFAULT = 0.1       # m, swing clearance height
@@ -103,13 +105,16 @@ class Bezier3DGait:
     the legs (LegIK, one per LEG_NAMES entry) come from sim/mujoco_driver.MujocoDriver, which
     also turns foot targets into actuator ctrl (MujocoDriver.joint_targets)."""
 
-    def __init__(self, legs, t_swing=0.2, stance_to_swing=1.0):   # paper: T_swing = 0.2 s
+    def __init__(self, legs, t_swing=0.2, stance_to_swing=1.0, gait="trot"):   # paper: T_swing = 0.2 s
         self.t_swing = t_swing
         self.t_stance = stance_to_swing * t_swing
         self.t_stride = self.t_swing + self.t_stance
         self.stance_frac = self.t_stance / self.t_stride
         self.legs = list(legs)
-        self.lags = np.array([TROT_LAGS[leg] for leg in LEG_NAMES])
+        if gait not in GAITS:
+            raise ValueError(f"unknown gait {gait!r}; choose from {list(GAITS)}")
+        self.gait = gait
+        self.lags = np.array([GAITS[gait][leg] for leg in LEG_NAMES])
         self.f_stand = np.array([leg.fk(STAND_ANGLES) for leg in self.legs])     # (4, 3)
 
     def leg_phase(self, phase, i):

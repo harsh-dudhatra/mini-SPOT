@@ -1,18 +1,21 @@
 """Train / evaluate / drive the ONE policy for all movement commands (paper architecture).
 
-    python -m sim.rl_command train                     # PPO, 7 parallel sims, saves models/command_ppo.zip
+    python -m sim.rl_command train                     # PPO, 7 parallel sims, saves models/command_<gait>_ppo.zip
     python -m sim.rl_command train --steps 1000000     # shorter run
     python -m sim.rl_command eval                      # plain paper gait vs gait + policy, per command
     python -m sim.rl_command eval --scenario mixed     # same on bumps + slopes
     python -m sim.rl_command drive                     # 3D viewer, type commands (macOS: use mjpython)
     python -m sim.rl_command drive --plain             # same with the plain paper gait (no network needed)
     python -m sim.rl_command drive --scenario bumps6   # drive on bumpy ground
+    python -m sim.rl_command train --gait walk         # leg timing: trot (default) / walk / stride
+                                                       # (eval / drive a model with the gait it was trained on)
 
 Drive commands (type + Enter):  w forward   s backward   a strafe left   d strafe right
                                 q turn left   e turn right   x stop   (or the full names)
 
-Ctrl+C during training saves to models/command_ppo_interrupted; checkpoints every 250 k steps
-(models/command_ckpt_*) can be loaded with --model.
+Ctrl+C during training saves to models/command_<gait>_ppo_interrupted; checkpoints every 250 k steps
+(models/command_<gait>_ckpt_*) can be loaded with --model. eval / drive load models/command_<gait>_ppo
+by default (for trot: the old models/command_ppo if no command_trot_ppo exists yet).
 See sim/command_env.py (environment), sim/DDRandomisationWrapper.py (terrain / pushes / dynamics
 randomisation) and sim/bezier3d.py (3D Bezier gait + IK).
 """
@@ -20,13 +23,29 @@ import argparse
 import select
 import sys
 import time
+from functools import partial
 from pathlib import Path
 
 import numpy as np
 
 from sim.DDRandomisationWrapper import make_env
+from sim.bezier3d import GAITS
 
-MODEL_PATH = Path("models") / "command_ppo"
+MODEL_PATH = Path("models") / "command_ppo"   # old (pre-gait) name; still the deploy scripts' default
+
+
+def model_path_for(gait):
+    """Per-gait save path: models/command_<gait>_ppo (checkpoints command_<gait>_ckpt_*)."""
+    return Path("models") / f"command_{gait}_ppo"
+
+
+def default_model(gait):
+    """eval / drive without --model: the per-gait model, or the old command_ppo for trot if
+    no command_trot_ppo has been trained yet."""
+    path = model_path_for(gait)
+    if gait == "trot" and not path.with_suffix(".zip").exists() and MODEL_PATH.with_suffix(".zip").exists():
+        return MODEL_PATH
+    return path
 
 _OFF = dict(bump_height=(0.0, 0.0), slope_deg=(0.0, 0.0), side_slope_deg=(0.0, 0.0), push_force=(0.0, 0.0))
 SCENARIOS = {                     # fixed test conditions (robot dynamics still randomized)
@@ -57,8 +76,9 @@ KEYS = {"w": "forward", "s": "backward", "a": "strafe_left", "d": "strafe_right"
         "turn left": "turn_left", "turn right": "turn_right"}
 
 
-def train(total_steps, n_envs):
-    train_ppo(make_env, total_steps, n_envs, MODEL_PATH)
+def train(total_steps, n_envs, gait="trot"):
+    print(f">> gait {gait}")
+    train_ppo(partial(make_env, gait=gait), total_steps, n_envs, model_path_for(gait))
 
 
 def train_ppo(env_factory, total_steps, n_envs, model_path):
@@ -134,11 +154,11 @@ def plain_policy():
     return lambda obs: np.zeros(14)                  # action 0 = plain paper gait
 
 
-def run(act, command, scenario, episodes):
+def run(act, command, scenario, episodes, gait="trot"):
     """Returns (episodes survived, mean achieved (vx, vy, wz) after the first second)."""
     alive, vels = 0, []
     for ep in range(episodes):
-        env = make_env(command=TYPICAL[command], **SCENARIOS[scenario])
+        env = make_env(command=TYPICAL[command], gait=gait, **SCENARIOS[scenario])
         obs, _ = env.reset(seed=2000 + ep)
         data = env.unwrapped.data
         t0 = data.time
@@ -153,21 +173,21 @@ def run(act, command, scenario, episodes):
     return alive, np.mean(vels, axis=0)
 
 
-def evaluate(scenario, episodes, model_path, commands):
+def evaluate(scenario, episodes, model_path, commands, gait="trot"):
     act = load_policy(model_path)
-    print(f"scenario '{scenario}', {episodes} episodes of 10 s per command; "
+    print(f"scenario '{scenario}', gait '{gait}', {episodes} episodes of 10 s per command; "
           f"achieved (vx m/s, vy m/s, wz rad/s)")
     print(f"{'command':>13} {'asked':>20} | {'plain gait':>30} | {'gait + policy':>30}")
     fmt = lambda v: f"({v[0]:+.2f}, {v[1]:+.2f}, {v[2]:+.2f})"
     for name in commands:
-        base = run(plain_policy(), name, scenario, episodes)
-        pol = run(act, name, scenario, episodes)
+        base = run(plain_policy(), name, scenario, episodes, gait)
+        pol = run(act, name, scenario, episodes, gait)
         print(f"{name:>13} {fmt(TYPICAL[name]):>20} | {base[0]:>2}/{episodes} up {fmt(base[1]):>20} | "
               f"{pol[0]:>2}/{episodes} up {fmt(pol[1]):>20}")
 
 
-def drive(scenario, model_path, plain):
-    env = make_env(render_mode="human", command=TYPICAL["stand"],
+def drive(scenario, model_path, plain, gait="trot"):
+    env = make_env(render_mode="human", command=TYPICAL["stand"], gait=gait,
                    **dict(SCENARIOS[scenario], max_episode_s=1e9))
     base = env.unwrapped
     act = plain_policy() if plain else load_policy(model_path)
@@ -202,16 +222,21 @@ def main():
     parser.add_argument("--commands", nargs="+", choices=list(TYPICAL), default=list(TYPICAL),
                         help="eval: which commands")
     parser.add_argument("--episodes", type=int, default=6, help="eval: episodes per command")
-    parser.add_argument("--model", type=str, default=str(MODEL_PATH), help="eval/drive: model or checkpoint")
+    parser.add_argument("--model", type=str, default=None,
+                        help="eval/drive: model or checkpoint (default: models/command_<gait>_ppo)")
     parser.add_argument("--plain", action="store_true", help="drive: plain paper gait, no network")
+    parser.add_argument("--gait", choices=list(GAITS), default="trot",
+                        help="leg phase lags (trot / walk / stride); use the one the model was trained with")
     args = parser.parse_args()
+    if args.model is None:
+        args.model = default_model(args.gait)
 
     if args.mode == "train":
-        train(args.steps, args.envs)
+        train(args.steps, args.envs, args.gait)
     elif args.mode == "eval":
-        evaluate(args.scenario, args.episodes, args.model, args.commands)
+        evaluate(args.scenario, args.episodes, args.model, args.commands, args.gait)
     else:
-        drive(args.scenario, args.model, args.plain)
+        drive(args.scenario, args.model, args.plain, args.gait)
 
 
 if __name__ == "__main__":

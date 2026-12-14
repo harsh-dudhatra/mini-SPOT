@@ -15,7 +15,7 @@ MAX_RANGES = dict(
     bump_height=(0.0, 0.06),      # m
     slope_deg=(-15.0, 15.0),      # deg
     side_slope_deg=(-8.0, 8.0),   # deg
-    push_force=(0,0),     # N
+    push_force=(0,20),     # N
 )
 
 
@@ -26,7 +26,7 @@ def remap_ranges(step, step_weight):
 
 
 class CurriculumLearner(gym.Wrapper):
-    def __init__(self, env, steps_weight=1e-4):
+    def __init__(self, env, steps_weight=1e-5):
         super().__init__(env)
         self.steps_weight = steps_weight
         self.steps = 0
@@ -42,5 +42,5 @@ class CurriculumLearner(gym.Wrapper):
                 raise TypeError("CurriculumLearner needs a DDRandomisationWrapper in the wrapper chain")
             dr = dr.env
         for key, rng in remap_ranges(self.steps, self.steps_weight).items():
-            setattr(dr, key, rng)                        # flat scene: the wrapper zeroes the bumps
+            setattr(dr, key, rng)                 
         return self.env.reset(**kwargs)

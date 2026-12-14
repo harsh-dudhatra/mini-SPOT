@@ -58,7 +58,46 @@ CMD_HIGH = np.array([r[1] for r in CMD_RANGES.values()])
 CMD_SCALE = np.array([0.2, 0.12, 0.6])       # normalises the command in the observation
 
 PSI_SCALE, DELTA_SCALE = 0.02, 0.005         # action +-1 -> curve parameter change [m]
-RESIDUAL_LIMIT = 0.015                       # m, max foot offset per axis
+RESIDUAL_LIMIT = 0.05                   # m, max foot offset per axis
+
+REWARD_WEIGHTS = dict(lin=1.0, yaw=0.5, upright=1.0, height=1.0, mod=0.05,
+                      smooth=0.1, alive=0.5, fall=10.0)
+FALL_UP_Z = 0.5                          # body z axis below this (tilted > 60 deg) = fallen
+
+
+# ---------------------------------------------------------------- shared with the real robot
+# (sim/real_robot_model_fine_tuner.py uses these with IMU data instead of simulator state)
+def build_obs(grav, gyro, phase, cmd, prev_action):
+    """Policy input: gravity direction (3) + gyro (3) + gait phase sin/cos (2) + command (3) + last action."""
+    return np.concatenate([grav, gyro, [np.sin(2 * np.pi * phase), np.cos(2 * np.pi * phase)],
+                           np.asarray(cmd) / CMD_SCALE, prev_action]).astype(np.float32)
+
+
+def gait_targets(gen, driver, phase, cmd, action):
+    """Action (14, in [-1, 1]) -> 12 joint targets [rad] from the 3D Bezier gait + IK."""
+    psi = PSI_DEFAULT + PSI_SCALE * action[0]
+    delta = DELTA_DEFAULT + DELTA_SCALE * action[1]
+    residual = np.asarray(action[2:]).reshape(4, 3) * RESIDUAL_LIMIT
+    return driver.joint_targets(gen.foot_targets(phase, cmd, psi, delta, residual))
+
+
+def reward_terms(w, cmd, action, prev_action, s, target_height):
+    """Per-step reward terms for following cmd = (vx, vy, wz).
+    s: dict(up = world z in body frame, v = body velocity, w = body angular velocity, h = body height)."""
+    return {
+        "lin": w["lin"] * np.exp(-float(np.sum((s["v"][:2] - cmd[:2]) ** 2)) / 0.005),
+        "yaw": w["yaw"] * np.exp(-float((s["w"][2] - cmd[2]) ** 2) / 0.05),
+        "upright": -w["upright"] * float(np.sum(s["up"][:2] ** 2)),
+        "height": -w["height"] * abs(s["h"] - target_height) / target_height,
+        "mod": -w["mod"] * float(np.mean(action ** 2)),          # keep changes small
+        "smooth": -w["smooth"] * float(np.mean((action - prev_action) ** 2)),
+        "alive": w["alive"],
+    }
+
+
+def is_fallen(up):
+    """up = world z axis in the body frame (= -gravity direction from the IMU)."""
+    return bool(up[2] < FALL_UP_Z)
 
 
 class CommandGaitEnv(gym.Env):
@@ -72,6 +111,7 @@ class CommandGaitEnv(gym.Env):
         command=None,                 # fix one (vx, vy, wz) command instead of sampling
         command_switch=None,          # (lo, hi) s between command changes; None = one command per episode
         t_swing=0.2,                  # s, paper value
+        gait="trot",                  # leg phase lags: "trot", "walk" or "stride" (sim/bezier3d.GAITS)
         control_freq=50.0,            # Hz, policy + Bezier update rate
         max_episode_s=15.0,
         terrain=True,                 # False: flat floor scene (faster, no bumps)
@@ -86,7 +126,7 @@ class CommandGaitEnv(gym.Env):
         m = self.model
 
         self.driver = MujocoDriver(m, LEG_NAMES)
-        self.gen = Bezier3DGait(self.driver.legs, t_swing=t_swing)
+        self.gen = Bezier3DGait(self.driver.legs, t_swing=t_swing, gait=gait)
         ranges = dict(CMD_RANGES, **(cmd_ranges or {}))
         self.cmd_ranges = [ranges[k] for k in ("vx", "vy", "wz")]
         self.stand_prob = stand_prob
@@ -110,8 +150,7 @@ class CommandGaitEnv(gym.Env):
             self.hf_nrow, self.hf_ncol = m.hfield_nrow[self.hfield], m.hfield_ncol[self.hfield]
             self.hf_size = m.hfield_size[self.hfield].copy()     # radius x, radius y, height, base
 
-        self.w = dict(lin=1.0, yaw=0.5, upright=1.0, height=1.0, mod=0.05,
-                      smooth=0.1, alive=0.5, fall=10.0)
+        self.w = dict(REWARD_WEIGHTS)
         if reward_weights:
             self.w.update(reward_weights)
 
@@ -163,10 +202,8 @@ class CommandGaitEnv(gym.Env):
 
     def _obs(self, imu=None):
         """imu: an older _imu() reading (sensor delay); None = read it now."""
-        obs = np.concatenate([self._imu() if imu is None else imu,
-                              [np.sin(2 * np.pi * self.phase), np.cos(2 * np.pi * self.phase)],
-                              self.cmd / CMD_SCALE, self.prev_action])
-        return obs.astype(np.float32)
+        imu = self._imu() if imu is None else imu
+        return build_obs(imu[:3], imu[3:], self.phase, self.cmd, self.prev_action)
 
     def _body_height(self):
         x, y, z = self.data.qpos[self.root_qpos:self.root_qpos + 3]
@@ -185,22 +222,14 @@ class CommandGaitEnv(gym.Env):
     # ------------------------------------------------------------ reward: follow the command
     def _reward(self, action, s, terminated):
         """Returns (reward, terms). s = _body_state() after the step."""
-        terms = {
-            "lin": self.w["lin"] * np.exp(-float(np.sum((s["v"][:2] - self.cmd[:2]) ** 2)) / 0.005),
-            "yaw": self.w["yaw"] * np.exp(-float((s["w"][2] - self.cmd[2]) ** 2) / 0.05),
-            "upright": -self.w["upright"] * float(np.sum(s["up"][:2] ** 2)),
-            "height": -self.w["height"] * abs(s["h"] - self.target_height) / self.target_height,
-            "mod": -self.w["mod"] * float(np.mean(action ** 2)),          # keep changes small
-            "smooth": -self.w["smooth"] * float(np.mean((action - self.prev_action) ** 2)),
-            "alive": self.w["alive"],
-        }
+        terms = reward_terms(self.w, self.cmd, action, self.prev_action, s, self.target_height)
         reward = float(sum(terms.values()))
         if terminated:
             reward -= self.w["fall"]
         return reward, terms
 
     def _terminated(self, s):
-        return bool(s["up"][2] < 0.5 or s["h"] < 0.5 * self.target_height
+        return bool(is_fallen(s["up"]) or s["h"] < 0.5 * self.target_height
                     or not np.all(np.isfinite(self.data.qpos)))
 
     # ------------------------------------------------------------ gym API
@@ -237,11 +266,7 @@ class CommandGaitEnv(gym.Env):
         if self.fixed_command is None and self.data.time >= self.next_switch:
             self._sample_command()
         self.phase = (self.phase + self.control_dt / self.gen.t_stride) % 1.0
-        psi = PSI_DEFAULT + PSI_SCALE * applied[0]
-        delta = DELTA_DEFAULT + DELTA_SCALE * applied[1]
-        residual = applied[2:].reshape(4, 3) * RESIDUAL_LIMIT
-        feet = self.gen.foot_targets(self.phase, self.cmd, psi, delta, residual)
-        target = self.driver.joint_targets(feet)
+        target = gait_targets(self.gen, self.driver, self.phase, self.cmd, applied)
         max_step = 6.0 * self.model.opt.timestep          # rad per physics step
         # IMU delay: read the IMU this many physics steps before the end of the control step
         delay = round(self.rng.uniform(*self.obs_delay) / self.model.opt.timestep)

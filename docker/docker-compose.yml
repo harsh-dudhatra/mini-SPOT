@@ -66,3 +66,11 @@ services:
     # Container starts here — matches your repo root.
     # -------------------------------------------------------------------------
     working_dir: /workspace
+
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
