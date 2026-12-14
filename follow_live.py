@@ -8,6 +8,7 @@ on a tripod before it goes on the robot.
     python follow_live.py --record live.mp4        # also save what it sees (useful over SSH)
     python follow_live.py --cam-height 0.25 --tilt 10   # where the camera is: height above floor [m], tilt down [deg]
     python follow_live.py --send                   # + drive the robot: run `python -m sim.rl_deploy --follow` too
+    python follow_live.py --send --fixed-camera    # same, camera on a desk (odometry stays at 0, no spinning map)
 
 Raise both arms -> you become the operator. Then one arm up = follow, both arms
 up again = stop (or use --auto-start). Ctrl+C (or q in the window) quits.
@@ -70,6 +71,8 @@ def main():
     ap.add_argument("--height", type=int, default=480)
     ap.add_argument("--fps", type=int, default=15)
     ap.add_argument("--model", default=os.path.join(ROOT, "Camera", "yolo11n-pose.pt"))
+    ap.add_argument("--fixed-camera", action="store_true",
+                    help="camera on a desk/tripod, not on the robot: with --send, don't move the odometry")
     ap.add_argument("--no-strafe", action="store_true", help="vy = 0: forward + turn only")
     ap.add_argument("--auto-start", action="store_true", help="follow the operator as soon as both arms go up")
     ap.add_argument("--send", action="store_true",
@@ -130,7 +133,7 @@ def main():
             vx, vy, wz = follower.update(t, odom.pose, scan, None if seen is None else seen[0])
             if sender is not None:
                 sender.send(vx, vy, wz, follower.debug.state)
-                if t_prev is not None:
+                if t_prev is not None and not args.fixed_camera:
                     odom.update(t - t_prev, vx, vy, wz)
             t_prev = t
             ms = (time.perf_counter() - t0) * 1000
