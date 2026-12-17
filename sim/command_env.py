@@ -22,6 +22,9 @@ One RL policy for every movement command, following the D^2-GMBC architecture
   sim/DDRandomisationWrapper.py (use make_env() there to get the wrapped env).
 """
 
+
+# TODO try to change residual limits to higher 
+#if robot can survive pushes.
 import os
 
 import numpy as np
@@ -78,6 +81,7 @@ def gait_targets(gen, driver, phase, cmd, action):
     psi = PSI_DEFAULT + PSI_SCALE * action[0]
     delta = DELTA_DEFAULT + DELTA_SCALE * action[1]
     residual = np.asarray(action[2:]).reshape(4, 3) * RESIDUAL_LIMIT
+    #residual only affects foot end target position.
     return driver.joint_targets(gen.foot_targets(phase, cmd, psi, delta, residual))
 
 

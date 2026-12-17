@@ -15,7 +15,8 @@ MAX_RANGES = dict(
     bump_height=(0.0, 0.06),      # m
     slope_deg=(-15.0, 15.0),      # deg
     side_slope_deg=(-8.0, 8.0),   # deg
-    push_force=(0,20),     # N
+    push_force=(0,10),     # N
+    #TODO prioritise training with bumps first and then slope and finally pushes.
 )
 
 
@@ -26,7 +27,7 @@ def remap_ranges(step, step_weight):
 
 
 class CurriculumLearner(gym.Wrapper):
-    def __init__(self, env, steps_weight=1e-5):
+    def __init__(self, env, steps_weight=1/20e6):#after 20mil steps reaches the max ranges
         super().__init__(env)
         self.steps_weight = steps_weight
         self.steps = 0
