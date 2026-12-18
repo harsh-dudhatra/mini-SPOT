@@ -1,8 +1,8 @@
-"""Train the command policy on the GPU for every gait, one after another: trot, then walk, then stride.
+"""Train the command policy on the GPU for every gait, one after another: trot, then walk.
 
     python -m sim.train_all_gaits                          # 5 M steps per gait
     python -m sim.train_all_gaits --steps 2000000          # shorter runs
-    python -m sim.train_all_gaits --gaits walk stride      # only some gaits (in this order)
+    python -m sim.train_all_gaits --gaits walk            # only some gaits (in this order)
     python -m sim.train_all_gaits --envs 12 --net 256 256  # any other flag goes to rl_command_gpu
 
 Each gait runs `python -m sim.rl_command_gpu --gait <gait>` in its own process (fresh GPU memory,
@@ -16,7 +16,7 @@ import subprocess
 import sys
 import time
 
-GAIT_ORDER = ["trot", "walk", "stride"]
+GAIT_ORDER = ["trot", "walk"]
 
 
 def train_gait(gait, steps, extra):

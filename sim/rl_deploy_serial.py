@@ -34,6 +34,7 @@ import serial
 
 from sim import SerialParser as sp
 from sim.gamepad import QuitRequested, open_gamepad
+from sim.bezier3d import GAITS
 from sim.rl_command import MODEL_PATH
 from sim.rl_deploy import GaitPolicy, read_keyboard
 
@@ -248,6 +249,7 @@ def main():
     parser.add_argument("--baud", type=int, default=sp.BAUD)
     parser.add_argument("--model", default=str(MODEL_PATH), help="trained model or checkpoint")
     parser.add_argument("--plain", action="store_true", help="plain paper gait, no network")
+    parser.add_argument("--gait", choices=list(GAITS), default="trot", help="the gait the model was trained with")
     parser.add_argument("--no-imu", action="store_true", help="ignore the IMU even if one is connected")
     parser.add_argument("--dry-run", action="store_true", help="no ESP32: print the pulses once a second")
     parser.add_argument("--gamepad", nargs="?", const="/dev/input/js0", default=None, metavar="DEVICE",
@@ -258,7 +260,7 @@ def main():
                         help="mirror servo commands + IMU in the MuJoCo digital twin")
     args = parser.parse_args()
 
-    policy = GaitPolicy(args.model, args.plain)
+    policy = GaitPolicy(args.model, args.plain, args.gait)
     gamepad = open_gamepad(args.gamepad, args.gamepad_mix) if args.gamepad else None
     link = DryRunLink() if args.dry_run else SerialLink(args.port, args.baud, not args.no_imu)
     twin = None

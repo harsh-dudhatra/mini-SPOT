@@ -32,7 +32,7 @@ import gymnasium as gym
 from gymnasium import spaces
 import mujoco
 
-from .bezier3d import DELTA_DEFAULT, LEG_NAMES, PSI_DEFAULT, Bezier3DGait
+from .bezier3d import DELTA_DEFAULT, LEG_NAMES, PSI_DEFAULT,PSI_WALK,DELTA_WALK,Bezier3DGait
 from .mujoco_driver import MujocoDriver
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -77,9 +77,13 @@ def build_obs(grav, gyro, phase, cmd, prev_action):
 
 
 def gait_targets(gen, driver, phase, cmd, action):
-    """Action (14, in [-1, 1]) -> 12 joint targets [rad] from the 3D Bezier gait + IK."""
-    psi = PSI_DEFAULT + PSI_SCALE * action[0]
-    delta = DELTA_DEFAULT + DELTA_SCALE * action[1]
+    """Action (14, in [-1, 1]) -> 12 joint targets [rad] from the 3D Bezier gait (gen.gait) + IK."""
+    if gen.gait == "walk":
+        psi = PSI_WALK + PSI_SCALE * action[0]
+        delta = DELTA_WALK + DELTA_SCALE * action[1]
+    else:
+        psi = PSI_DEFAULT + PSI_SCALE * action[0]
+        delta = DELTA_DEFAULT + DELTA_SCALE * action[1]
     residual = np.asarray(action[2:]).reshape(4, 3) * RESIDUAL_LIMIT
     #residual only affects foot end target position.
     return driver.joint_targets(gen.foot_targets(phase, cmd, psi, delta, residual))
@@ -115,7 +119,7 @@ class CommandGaitEnv(gym.Env):
         command=None,                 # fix one (vx, vy, wz) command instead of sampling
         command_switch=None,          # (lo, hi) s between command changes; None = one command per episode
         t_swing=0.2,                  # s, paper value
-        gait="trot",                  # leg phase lags: "trot", "walk" or "stride" (sim/bezier3d.GAITS)
+        gait="trot",                  # leg phase lags: "trot" or "walk" (sim/bezier3d.GAITS)
         control_freq=50.0,            # Hz, policy + Bezier update rate
         max_episode_s=15.0,
         terrain=True,                 # False: flat floor scene (faster, no bumps)

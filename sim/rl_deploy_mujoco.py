@@ -101,7 +101,7 @@ def main():
     parser.add_argument("--no-viewer", action="store_true")
     parser.add_argument("--seed", type=int, default=None)
     args = parser.parse_args()                                    # --dry-run is accepted but not needed here
-    policy = deploy.GaitPolicy(args.model, args.plain)
+    policy = deploy.GaitPolicy(args.model, args.plain, args.gait)
     link = MujocoLink(policy, args.scenario, not args.no_viewer, args.randomize, args.imu_delay, args.seed)
     deploy.run(link, policy, deploy.make_gamepad(args))
 

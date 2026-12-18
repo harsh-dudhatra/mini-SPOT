@@ -6,7 +6,7 @@ Tuned for: NVIDIA RTX 5080 (16 GB), 16-core CPU, 64 GB RAM.
     python -m sim.rl_command_gpu --steps 20000000       # longer run
     python -m sim.rl_command_gpu --envs 12              # fewer sims if the PC is busy
     python -m sim.rl_command_gpu --net 256 256          # bigger network (more GPU work per update)
-    python -m sim.rl_command_gpu --gait walk            # leg timing: trot (default) / walk / stride
+    python -m sim.rl_command_gpu --gait walk            # leg timing: trot (default) / walk
 
 Where the time goes: MuJoCo physics runs on the CPU (one sim per core), the GPU does the PPO
 gradient updates. So the 16 cores set the speed of collecting experience; the GPU makes the
@@ -20,7 +20,7 @@ script, using the same gait:
     python -m sim.rl_command eval  --model models/command_gpu_walk_ppo --gait walk
     python -m sim.rl_command drive --model models/command_gpu_walk_ppo --gait walk
 
-Train all three gaits one after another: python -m sim.train_all_gaits
+Train all gaits one after another: python -m sim.train_all_gaits
 """
 import os
 
@@ -103,7 +103,7 @@ def main():
     parser.add_argument("--epochs", type=int, default=5, help="PPO epochs per rollout")
     parser.add_argument("--model", type=str, default=None,
                         help="where to save (default: models/command_gpu_<gait>_ppo)")
-    parser.add_argument("--gait", choices=list(GAITS), default="trot", help="leg phase lags (trot / walk / stride)")
+    parser.add_argument("--gait", choices=list(GAITS), default="trot", help="leg phase lags (trot / walk)")
     args = parser.parse_args()
     model = args.model or model_path_for(args.gait)
     train(args.steps, args.envs, args.net, model, args.n_steps, args.epochs, args.gait)

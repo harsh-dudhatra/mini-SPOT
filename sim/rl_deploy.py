@@ -12,6 +12,7 @@
     python -m sim.rl_deploy --port /dev/ttyUSB0              # trained network (models/command_ppo)
     python -m sim.rl_deploy --port /dev/ttyUSB0 --plain      # plain paper gait, no network
     python -m sim.rl_deploy --model models/command_ckpt_249998_steps
+    python -m sim.rl_deploy --model models/command_gpu_walk_ppo --gait walk   # gait the model was trained with
 
 Drive commands (type + Enter, or --gamepad: see sim/gamepad.py): w forward  s backward  a strafe left  d strafe right
                                q turn left  e turn right  x stop       Ctrl+C = stand, then quit
@@ -33,12 +34,12 @@ import time
 import numpy as np
 import mujoco
 
-from sim.bezier3d import DELTA_DEFAULT, LEG_NAMES, PSI_DEFAULT, Bezier3DGait
+from sim.bezier3d import GAITS, LEG_NAMES, Bezier3DGait
 from sim.mujoco_driver import MujocoDriver
-from sim.command_env import CMD_HIGH, CMD_LOW, CMD_SCALE, DELTA_SCALE, FLAT_XML, PSI_SCALE, RESIDUAL_LIMIT
+from sim.command_env import CMD_HIGH, CMD_LOW, CMD_SCALE, FLAT_XML, gait_targets
 from sim.rl_command import KEYS, MODEL_PATH, TYPICAL, load_policy
 from sim.gamepad import QuitRequested, open_gamepad
-
+import math
 # ================================================================
 #  TODO(hardware): fill these in for your robot
 # ================================================================
@@ -81,6 +82,9 @@ GYRO_IN_DEG = True                 # BNO055 default gyro unit is deg/s; the poli
 CONTROL_HZ = 50.0                  # must match training (control_freq)
 STAND_S = 2.0                      # hold the stand pose this long before the gait starts
 STILL_EPS = 0.02                   # |vx|, |vy|, |wz| all below this -> stand still, no stepping in place
+PUSH_RATE = 0.3                    # rad/s, roll or pitch rate above this while standing = pushed
+REACT_STEPS = int(1.0 * CONTROL_HZ)   # run the policy this long after a push, then stand again
+CALM_STEPS = int(0.3 * CONTROL_HZ)    # stand calmly this long before reacting to the next push
 MAX_JOINT_SPEED = 8.0              # rad/s, per-joint rate limit on the commanded angles
 TILT_STOP = -0.5                   # gravity z above this (body tilted > 60 deg) -> relax and quit
 IMU_TIMEOUT_S = 0.2                # no IMU data for this long -> stand and quit
@@ -89,10 +93,10 @@ IMU_TIMEOUT_S = 0.2                # no IMU data for this long -> stand and quit
 class GaitPolicy:
     """Same observation / action / gait as CommandGaitEnv.step, without the simulation."""
 
-    def __init__(self, model_path=MODEL_PATH, plain=False):
+    def __init__(self, model_path=MODEL_PATH, plain=False, gait="trot"):
         self.model = mujoco.MjModel.from_xml_path(FLAT_XML)       # only for the leg geometry (IK)
         self.driver = MujocoDriver(self.model, LEG_NAMES)
-        self.gen = Bezier3DGait(self.driver.legs)
+        self.gen = Bezier3DGait(self.driver.legs, gait=gait)      # must match the gait the model was trained with
         self.names = [mujoco.mj_id2name(self.model, mujoco.mjtObj.mjOBJ_ACTUATOR, i)
                       for i in range(self.model.nu)]
         self.act = (lambda obs: np.zeros(14)) if plain else load_policy(model_path)
@@ -100,16 +104,44 @@ class GaitPolicy:
         self.phase = 0.0
         self.prev_action = np.zeros(14)
         self.cmd = np.zeros(3)
+        self.react_left = 0               # steps left of the current push reaction
+        self.calm_left = CALM_STEPS       # calm steps still needed before a push can start a reaction
+        self.roll = self.pitch = None     # imu_to_axay's filtered tilt (rad), None until the first IMU reading
 
     def set_command(self, cmd):
         self.cmd = np.clip(np.asarray(cmd, dtype=float), CMD_LOW, CMD_HIGH)
 
     def stand(self):
         return self.driver.joint_targets(self.gen.f_stand)
+    
+    def _policy_active(self, gyro,grav):
+        """True: run the policy (driving, or reacting to a push). False: hold the stand pose."""
+        # every step, also while driving, so the filtered roll / pitch never go stale
+        
+        if np.any(np.abs(self.cmd) > STILL_EPS):          # driving
+            self.react_left = 0
+            self.calm_left = CALM_STEPS                   # after a stop: stand first, no reaction
+            return True
+
+        if self.react_left > 0:                           # still reacting to the last push
+            self.react_left -= 1
+            return True
+        pushed = np.any(np.abs(gyro[:2]) >= PUSH_RATE) 
+        
+        if not pushed:
+            self.calm_left = max(self.calm_left - 1, 0)
+            return False
+        if self.calm_left > 0:                            # rocking from our own steps: wait for calm
+            self.calm_left = CALM_STEPS
+            return False
+
+        self.react_left = REACT_STEPS - 1                 # new push: this step is the first one
+        self.calm_left = CALM_STEPS
+        return True
 
     def step(self, grav, gyro):
         """IMU (body frame) -> 12 joint angles [rad], indexed like the MuJoCo actuators."""
-        if not np.any(np.abs(self.cmd) > STILL_EPS):
+        if not self._policy_active(gyro,grav):
             # zero command: hold the stand pose instead of stepping in place (psi still lifts
             # the feet at zero stride length); restart the gait cleanly from phase 0 later
             self.phase = 0.0
@@ -121,11 +153,7 @@ class GaitPolicy:
         action = np.clip(np.asarray(self.act(obs), dtype=np.float64), -1.0, 1.0)
         self.prev_action = action
         self.phase = (self.phase + self.control_dt / self.gen.t_stride) % 1.0
-        psi = PSI_DEFAULT + PSI_SCALE * action[0]
-        delta = DELTA_DEFAULT + DELTA_SCALE * action[1]
-        residual = action[2:].reshape(4, 3) * RESIDUAL_LIMIT
-        feet = self.gen.foot_targets(self.phase, self.cmd, psi, delta, residual)
-        return self.driver.joint_targets(feet)
+        return gait_targets(self.gen, self.driver, self.phase, self.cmd, action)
 
     def to_servo_deg(self, q):
         """Joint angles [rad, actuator order] -> servo angles [deg, PCA9685 channel order]."""
@@ -289,6 +317,7 @@ def parse_args(description):
     parser = argparse.ArgumentParser(description=description, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--model", type=str, default=str(MODEL_PATH), help="trained model or checkpoint")
     parser.add_argument("--plain", action="store_true", help="plain paper gait, no network")
+    parser.add_argument("--gait", choices=list(GAITS), default="trot", help="the gait the model was trained with")
     parser.add_argument("--dry-run", action="store_true", help="no hardware: fake IMU, print servo frames")
     parser.add_argument("--gamepad", nargs="?", const="/dev/input/js0", default=None, metavar="DEVICE",
                         help="drive with an Xbox controller (default device /dev/input/js0)")
@@ -307,7 +336,7 @@ def main():
     parser.add_argument("--baud", type=int, default=BAUD)
     args = parser.parse_args()
     check_hardware(args.dry_run)
-    policy = GaitPolicy(args.model, args.plain)
+    policy = GaitPolicy(args.model, args.plain, args.gait)
     link = DryRunLink() if args.dry_run else SerialLink(args.port, args.baud)
     run(link, policy, make_gamepad(args))
 

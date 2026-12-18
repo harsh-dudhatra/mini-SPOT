@@ -7,7 +7,7 @@
     python -m sim.rl_command drive                     # 3D viewer, type commands (macOS: use mjpython)
     python -m sim.rl_command drive --plain             # same with the plain paper gait (no network needed)
     python -m sim.rl_command drive --scenario bumps6   # drive on bumpy ground
-    python -m sim.rl_command train --gait walk         # leg timing: trot (default) / walk / stride
+    python -m sim.rl_command train --gait walk         # leg timing: trot (default) / walk
                                                        # (eval / drive a model with the gait it was trained on)
 
 Drive commands (type + Enter):  w forward   s backward   a strafe left   d strafe right
@@ -226,7 +226,7 @@ def main():
                         help="eval/drive: model or checkpoint (default: models/command_<gait>_ppo)")
     parser.add_argument("--plain", action="store_true", help="drive: plain paper gait, no network")
     parser.add_argument("--gait", choices=list(GAITS), default="trot",
-                        help="leg phase lags (trot / walk / stride); use the one the model was trained with")
+                        help="leg phase lags (trot / walk); use the one the model was trained with")
     args = parser.parse_args()
     if args.model is None:
         args.model = default_model(args.gait)

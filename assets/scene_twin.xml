@@ -1,0 +1,12 @@
+<!-- World of the digital twin (sim/digitaltwin.py): the robot and a bright sky, no floor. -->
+<mujoco model="mini-spot digital twin">
+  <include file="mini_spot.xml"/>
+
+  <visual>
+    <rgba haze="0.85 0.93 1.0 1"/>
+  </visual>
+
+  <asset>
+    <texture type="skybox" builtin="gradient" rgb1="0.45 0.7 1.0" rgb2="0.85 0.93 1.0" width="512" height="3072"/>
+  </asset>
+</mujoco>

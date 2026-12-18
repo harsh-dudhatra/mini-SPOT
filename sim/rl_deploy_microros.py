@@ -102,7 +102,7 @@ class MicroRosLink:
 def main():
     args = parse_args(__doc__).parse_args()
     check_hardware(args.dry_run)
-    policy = GaitPolicy(args.model, args.plain)
+    policy = GaitPolicy(args.model, args.plain, args.gait)
     link = DryRunLink() if args.dry_run else MicroRosLink()
     run(link, policy, make_gamepad(args))
 

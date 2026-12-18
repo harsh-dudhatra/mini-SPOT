@@ -37,7 +37,7 @@ from sim.bezier3d import LEG_NAMES
 from sim.mujoco_driver import MujocoDriver
 from sim.rl_deploy_serial import GRAVITY_SIGN, IMU_TO_BODY, imu_to_body
 
-MODEL_XML = Path(__file__).resolve().parent.parent / "assets" / "mini_spot.xml"   # robot only, no floor
+MODEL_XML = Path(__file__).resolve().parent.parent / "assets" / "scene_twin.xml"   # robot + sky, no floor
 TRUNK_POS = np.array([0.0, 0.0, 0.40])     # where the twin floats (m)
 RATE_HZ = sp.RATE_HZ                       # 50 Hz, same as the robot loop
 
