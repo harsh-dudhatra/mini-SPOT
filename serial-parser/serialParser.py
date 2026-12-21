@@ -1,6 +1,7 @@
 # bridge between the RL code and the ESP32
 # send:    12 pulses (us), comma separated, '\n' at the end
-# receive: "OK p0 ... p11", "Err: ..." and "I,gx,gy,gz,wx,wy,wz" (IMU, 50 Hz)
+# receive: "OK p0 ... p11", "Err: ..." and "I,gx,gy,gz,wx,wy,wz,ax,ay,az" (IMU, 50 Hz)
+#          g = gravity (m/s^2), w = gyro (deg/s), a = linear acceleration, gravity removed (m/s^2)
 
 import sys
 import time
@@ -25,14 +26,15 @@ HOME_US = [1525, 1150, 1500,   # FR
            1600, 1225, 1500,   # RR
            1500, 1700, 1500]   # RL
 
-MIN_US = [1195,  740,  970,
-          1050, 1100, 1150,
-          1130, 1125, 1400,
-           520, 1200, 1110]
-MAX_US = [1975, 1840, 1870,
-          2550, 1950, 2130,
-          2510, 1325, 1600,
-          1970, 2290, 1990]
+# same as MIN_US/MAX_US in firmware/src/main.cpp
+MIN_US = [1175,  630,  950,   # FR
+          1300,  820, 1000,   # FL
+          1250,  765, 1050,   # RR
+          1150,  890, 1100]   # RL
+MAX_US = [1875, 2210, 1850,   # FR
+          2000, 2160, 2000,   # FL
+          1950, 1955, 1950,   # RR
+          1850, 2190, 2000]   # RL
 
 SIGN = [+1, -1, -1,   # FR
         +1, +1, +1,   # FL
@@ -64,22 +66,22 @@ def read_line(ser):
     # boot output can have non-text bytes
     return raw.decode(errors="replace").strip()
 
-latest_imu = None  # newest [gx, gy, gz, wx, wy, wz], None until the first IMU line
+latest_imu = None  # newest [gx, gy, gz, wx, wy, wz, ax, ay, az], None until the first IMU line
 
 
 def parse_imu(line):
-    """'I,gx,gy,gz,wx,wy,wz' -> [gx, gy, gz, wx, wy, wz], None if not a good IMU line"""
+    """'I,gx,gy,gz,wx,wy,wz,ax,ay,az' -> [gx, gy, gz, wx, wy, wz, ax, ay, az], None if not a good IMU line"""
     if not line.startswith("I,"):
         return None
     parts = line[2:].split(",")
-    if len(parts) != 6:
+    if len(parts) != 9:
         return None  # half a line, e.g. right after boot
     try:
         values = [float(p) for p in parts]
     except ValueError:
         return None
-    # gyro deg/s -> rad/s
-    values[3:] = [math.radians(w) for w in values[3:]]
+    # gyro deg/s -> rad/s (only the gyro, values 3..5)
+    values[3:6] = [math.radians(w) for w in values[3:6]]
     return values
 
 
