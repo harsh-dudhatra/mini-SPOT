@@ -69,7 +69,7 @@ def send(ser, pulses):
             print("no reply from ESP32")
             return
         if reply.startswith("I,"):
-            print("imu: ", reply[2:])  # gx,gy,gz (m/s^2), wx,wy,wz (deg/s)
+            print("imu: ", reply[2:])  # gx,gy,gz (m/s^2), wx,wy,wz (deg/s), ax,ay,az (m/s^2)
         elif reply.startswith("Err"):
             print("ESP32 rejected it:", reply)
             return

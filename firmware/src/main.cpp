@@ -120,16 +120,21 @@ void printPulses() {
   Serial.println();
 }
 
+// I,gx,gy,gz,wx,wy,wz,ax,ay,az
 void printImu() {
-  imu::Vector<3> g = bno.getVector(Adafruit_BNO055::VECTOR_GRAVITY);   // m/s^2
-  imu::Vector<3> w = bno.getVector(Adafruit_BNO055::VECTOR_GYROSCOPE); // deg/s
+  imu::Vector<3> g = bno.getVector(Adafruit_BNO055::VECTOR_GRAVITY);     // m/s^2
+  imu::Vector<3> w = bno.getVector(Adafruit_BNO055::VECTOR_GYROSCOPE);   // deg/s
+  imu::Vector<3> a = bno.getVector(Adafruit_BNO055::VECTOR_LINEARACCEL); // m/s^2, gravity removed
   Serial.print("I,");
   Serial.print(g.x(), 2); Serial.print(",");
   Serial.print(g.y(), 2); Serial.print(",");
   Serial.print(g.z(), 2); Serial.print(",");
   Serial.print(w.x(), 2); Serial.print(",");
   Serial.print(w.y(), 2); Serial.print(",");
-  Serial.println(w.z(), 2);
+  Serial.print(w.z(), 2); Serial.print(",");
+  Serial.print(a.x(), 2); Serial.print(",");
+  Serial.print(a.y(), 2); Serial.print(",");
+  Serial.println(a.z(), 2);
 }
 
 void setup() {

@@ -1,6 +1,7 @@
 # bridge between the RL code and the ESP32
 # send:    12 pulses (us), comma separated, '\n' at the end
-# receive: "OK p0 ... p11", "Err: ..." and "I,gx,gy,gz,wx,wy,wz" (IMU, 50 Hz)
+# receive: "OK p0 ... p11", "Err: ..." and "I,gx,gy,gz,wx,wy,wz,ax,ay,az" (IMU, 50 Hz)
+#          g = gravity (m/s^2), w = gyro (deg/s), a = linear acceleration, gravity removed (m/s^2)
 
 import sys
 import time
@@ -65,22 +66,22 @@ def read_line(ser):
     # boot output can have non-text bytes
     return raw.decode(errors="replace").strip()
 
-latest_imu = None  # newest [gx, gy, gz, wx, wy, wz], None until the first IMU line
+latest_imu = None  # newest [gx, gy, gz, wx, wy, wz, ax, ay, az], None until the first IMU line
 
 
 def parse_imu(line):
-    """'I,gx,gy,gz,wx,wy,wz' -> [gx, gy, gz, wx, wy, wz], None if not a good IMU line"""
+    """'I,gx,gy,gz,wx,wy,wz,ax,ay,az' -> [gx, gy, gz, wx, wy, wz, ax, ay, az], None if not a good IMU line"""
     if not line.startswith("I,"):
         return None
     parts = line[2:].split(",")
-    if len(parts) != 6:
+    if len(parts) != 9:
         return None  # half a line, e.g. right after boot
     try:
         values = [float(p) for p in parts]
     except ValueError:
         return None
-    # gyro deg/s -> rad/s
-    values[3:] = [math.radians(w) for w in values[3:]]
+    # gyro deg/s -> rad/s (only the gyro, values 3..5)
+    values[3:6] = [math.radians(w) for w in values[3:6]]
     return values
 
 
